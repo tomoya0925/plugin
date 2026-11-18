@@ -48,8 +48,8 @@ npm run deploy
 The existing URLs remain available:
 
 - Customer view: `/`
-- Store monitor: `/?view=store-monitor`
 - Store tablet: `/?view=store-tablet`
+- Legacy store monitor URL (opens the unified tablet view): `/?view=store-monitor`
 
 The Worker runs the daily checkout reset at 21:00 Japan time using the cron
 trigger in `wrangler.toml`.

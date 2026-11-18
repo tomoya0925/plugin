@@ -20,6 +20,7 @@ const AVATAR_LIST = {
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 const ADMIN_KEY_STORAGE_KEY = "venture_admin_key";
+const COMMUNICATOR_CANVA_URL = "https://canva.link/jnxmmmw4va87p0w";
 
 const SEAT_LAYOUT = [
   { seat: "01", x: 92, y: 69 }, { seat: "02", x: 92, y: 59 },
@@ -52,6 +53,7 @@ function App() {
   const storeView = new URLSearchParams(window.location.search).get("view");
   const isStoreMonitorView = storeView === "store-map" || storeView === "store-monitor";
   const isStoreTabletView = storeView === "store-tablet";
+  const isStoreDisplayView = isStoreMonitorView || isStoreTabletView;
   const [currentUser, setCurrentUser] = useState(localStorage.getItem("venture_currentUser") || "");
   const [loginInput, setLoginInput] = useState("");
   const [checkins, setCheckins] = useState([]);
@@ -143,27 +145,25 @@ function App() {
     let cancelled = false;
     let timer = null;
 
-    if (!isStoreMonitorView) {
-      fetchProfiles();
-      fetchJobInfos();
-    }
+    fetchProfiles();
+    fetchJobInfos();
 
     const refreshCheckins = async () => {
       const changed = await fetchCheckins();
       if (cancelled) return;
 
       // The monitor checks quickly after a change, then backs off when the ETag is unchanged.
-      const nextDelay = isStoreMonitorView && !changed ? 60000 : 30000;
+      const nextDelay = isStoreDisplayView && !changed ? 60000 : 30000;
       timer = window.setTimeout(refreshCheckins, nextDelay);
     };
 
-    if (!isStoreTabletView) refreshCheckins();
+    refreshCheckins();
 
     return () => {
       cancelled = true;
       if (timer) window.clearTimeout(timer);
     };
-  }, [fetchCheckins, fetchProfiles, fetchJobInfos, isStoreMonitorView, isStoreTabletView]);
+  }, [fetchCheckins, fetchProfiles, fetchJobInfos, isStoreDisplayView]);
 
   const handleLogin = (e) => {
     if (e) e.preventDefault();
@@ -358,17 +358,10 @@ function App() {
       .catch(() => window.alert("削除できませんでした"));
   };
 
-  if (isStoreMonitorView) {
-    return (
-      <StoreMonitorView
-        checkins={checkins}
-      />
-    );
-  }
-
-  if (isStoreTabletView) {
+  if (isStoreDisplayView) {
     return (
       <StoreTabletView
+        checkins={checkins}
         profiles={profiles}
         jobInfos={jobInfos}
         jobInfoError={jobInfoError}
@@ -631,7 +624,7 @@ function CheckinCard({ checkin, currentUser, commentValue, setCommentInputs, onC
   );
 }
 
-function StoreMonitorView({ checkins }) {
+function StoreMonitorView({ checkins, embedded = false }) {
   const [selectedSeat, setSelectedSeat] = useState(null);
   const [isAutoCycling, setIsAutoCycling] = useState(true);
   const activeCheckinsBySeat = useMemo(() => checkins.reduce((acc, checkin) => {
@@ -673,8 +666,8 @@ function StoreMonitorView({ checkins }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 p-4 sm:p-6 font-['Plus_Jakarta_Sans']">
-      <main className="max-w-[1180px] mx-auto space-y-4">
+    <div className={embedded ? "text-slate-900" : "min-h-screen bg-slate-100 text-slate-900 p-4 sm:p-6 font-['Plus_Jakarta_Sans']"}>
+      <div className={embedded ? "space-y-4" : "max-w-[1180px] mx-auto space-y-4"}>
         <header className="bg-white border border-slate-200 rounded-xl px-5 py-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">店舗 座席マップ</h1>
@@ -758,46 +751,52 @@ function StoreMonitorView({ checkins }) {
             })}
           </div>
         </section>
-      </main>
+      </div>
     </div>
   );
 }
 
-function StoreTabletView({ profiles, jobInfos, jobInfoError, onStoreJobInfoDelete }) {
-  const [tabletTab, setTabletTab] = useState("longTerm");
+function StoreTabletView({ checkins, profiles, jobInfos, jobInfoError, onStoreJobInfoDelete }) {
+  const [tabletTab, setTabletTab] = useState("seats");
   const [storeLongTermQuery, setStoreLongTermQuery] = useState("");
   const [storeJobQuery, setStoreJobQuery] = useState("");
+
+  const tabletTabs = [
+    { id: "seats", label: "座席" },
+    { id: "longTerm", label: "中長期" },
+    { id: "jobInfo", label: "就活情報" },
+    { id: "communicator", label: "コミュニケーター" },
+  ];
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 p-4 sm:p-6 font-['Plus_Jakarta_Sans']">
       <main className="max-w-[1180px] mx-auto space-y-4">
         <header className="bg-white border border-slate-200 rounded-xl px-5 py-4 shadow-sm">
           <h1 className="text-2xl font-bold tracking-tight">店舗掲示板</h1>
-          <p className="text-sm text-slate-500 mt-1">中長期の取り組みと就活情報を確認できます。</p>
+          <p className="text-sm text-slate-500 mt-1">店舗内の情報をタブで切り替えて確認できます。</p>
         </header>
 
-        <div className="grid grid-cols-2 gap-2 bg-slate-200 p-1 rounded-xl border border-slate-300">
-          <button
-            onClick={() => setTabletTab("longTerm")}
-            className={`h-11 rounded-lg text-sm font-bold ${tabletTab === "longTerm" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
-          >
-            中長期
-          </button>
-          <button
-            onClick={() => setTabletTab("jobInfo")}
-            className={`h-11 rounded-lg text-sm font-bold ${tabletTab === "jobInfo" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
-          >
-            就活情報
-          </button>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 bg-slate-200 p-1 rounded-xl border border-slate-300">
+          {tabletTabs.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setTabletTab(tab.id)}
+              className={`h-11 rounded-lg text-sm font-bold ${tabletTab === tab.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        {tabletTab === "longTerm" ? (
+        {tabletTab === "seats" ? (
+          <StoreMonitorView checkins={checkins} embedded />
+        ) : tabletTab === "longTerm" ? (
           <StoreLongTermBoard
             profiles={profiles}
             query={storeLongTermQuery}
             setQuery={setStoreLongTermQuery}
           />
-        ) : (
+        ) : tabletTab === "jobInfo" ? (
           <StoreJobInfoBubbles
             jobInfos={jobInfos}
             jobInfoError={jobInfoError}
@@ -805,9 +804,32 @@ function StoreTabletView({ profiles, jobInfos, jobInfoError, onStoreJobInfoDelet
             setQuery={setStoreJobQuery}
             onStoreJobInfoDelete={onStoreJobInfoDelete}
           />
+        ) : (
+          <StoreCommunicatorView />
         )}
       </main>
     </div>
+  );
+}
+
+function StoreCommunicatorView() {
+  return (
+    <section className="bg-white border border-slate-200 rounded-xl shadow-sm p-5 sm:p-8 min-h-[520px] flex flex-col items-center justify-center text-center">
+      <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center">
+        <span className="material-symbols-outlined text-3xl">campaign</span>
+      </div>
+      <h2 className="text-3xl font-black text-slate-900 mt-5">今日のコミュニケーター</h2>
+      <p className="text-sm text-slate-500 mt-2">Canvaの掲載内容を表示します。</p>
+      <a
+        href={COMMUNICATOR_CANVA_URL}
+        target="_blank"
+        rel="noreferrer"
+        className="mt-8 h-12 px-6 rounded-lg bg-primary text-white text-sm font-bold shadow-md active:scale-95 inline-flex items-center justify-center gap-2"
+      >
+        <span className="material-symbols-outlined text-xl">open_in_new</span>
+        Canvaを開く
+      </a>
+    </section>
   );
 }
 
