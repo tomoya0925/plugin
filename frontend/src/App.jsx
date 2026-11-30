@@ -23,6 +23,7 @@ const ADMIN_KEY_STORAGE_KEY = "venture_admin_key";
 const COMMUNICATOR_CANVA_URL = "https://canva.link/jnxmmmw4va87p0w";
 
 const SEAT_LAYOUT = [
+  { seat: "00", x: 84, y: 91 },
   { seat: "01", x: 92, y: 69 }, { seat: "02", x: 92, y: 59 },
   { seat: "03", x: 84, y: 52 }, { seat: "04", x: 78, y: 52 },
   { seat: "05", x: 69, y: 46 }, { seat: "06", x: 69, y: 56 },
@@ -199,7 +200,11 @@ function App() {
   const handleCheckout = (checkin_id) => {
     if (!window.confirm("チェックアウトして退室しますか？")) return;
     fetch(`${API_BASE_URL}/checkins/${checkin_id}`, { method: "DELETE" })
-      .then(() => setCheckins(checkins.filter(c => c.checkin_id !== checkin_id)));
+      .then(res => {
+        if (!res.ok) throw new Error("checkout failed");
+        setCheckins(prev => prev.filter(c => c.checkin_id !== checkin_id));
+      })
+      .catch(() => window.alert("チェックアウトできませんでした。もう一度お試しください。"));
   };
 
   const handleReaction = (checkin_id, type) => {
@@ -362,6 +367,7 @@ function App() {
     return (
       <StoreTabletView
         checkins={checkins}
+        onCheckout={handleCheckout}
         profiles={profiles}
         jobInfos={jobInfos}
         jobInfoError={jobInfoError}
@@ -524,7 +530,7 @@ function TodayView({
           <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-1 rounded-full">{checkins.length}名が活動中</span>
         </div>
         <div className="space-y-4">
-          {checkins.map((checkin) => (
+          {[...checkins.filter(c => c.nickname === currentUser), ...checkins.filter(c => c.nickname !== currentUser)].map((checkin) => (
             <CheckinCard
               key={checkin.checkin_id}
               checkin={checkin}
@@ -624,7 +630,7 @@ function CheckinCard({ checkin, currentUser, commentValue, setCommentInputs, onC
   );
 }
 
-function StoreMonitorView({ checkins, embedded = false }) {
+function StoreMonitorView({ checkins, onCheckout, embedded = false }) {
   const [selectedSeat, setSelectedSeat] = useState(null);
   const [isAutoCycling, setIsAutoCycling] = useState(true);
   const activeCheckinsBySeat = useMemo(() => checkins.reduce((acc, checkin) => {
@@ -708,6 +714,15 @@ function StoreMonitorView({ checkins, embedded = false }) {
                       </div>
                       <p className="text-xs text-slate-500 mt-2">今日頑張ること</p>
                       <p className="text-sm font-bold text-slate-800 mt-1 break-words">{selectedCheckin.task_description}</p>
+                      <button
+                        onClick={() => {
+                          setIsAutoCycling(false);
+                          onCheckout(selectedCheckin.checkin_id);
+                        }}
+                        className="mt-3 h-10 px-3 rounded-lg bg-red-50 text-red-600 border border-red-100 text-xs font-bold active:scale-95"
+                      >
+                        チェックアウト
+                      </button>
                       {(selectedCheckin.comments || []).length > 0 && (
                         <div className="mt-3 flex flex-wrap gap-1.5">
                           {selectedCheckin.comments.slice(0, 3).map((comment) => (
@@ -745,7 +760,7 @@ function StoreMonitorView({ checkins, embedded = false }) {
                   style={{ left: `${x}%`, top: `${y}%` }}
                   title={`${seat}${checkin ? ` ${checkin.nickname}` : ""}`}
                 >
-                  {seat}
+                  {seat === "00" ? "0" : seat}
                 </button>
               );
             })}
@@ -756,7 +771,7 @@ function StoreMonitorView({ checkins, embedded = false }) {
   );
 }
 
-function StoreTabletView({ checkins, profiles, jobInfos, jobInfoError, onStoreJobInfoDelete }) {
+function StoreTabletView({ checkins, onCheckout, profiles, jobInfos, jobInfoError, onStoreJobInfoDelete }) {
   const [tabletTab, setTabletTab] = useState("seats");
   const [storeLongTermQuery, setStoreLongTermQuery] = useState("");
   const [storeJobQuery, setStoreJobQuery] = useState("");
@@ -789,7 +804,7 @@ function StoreTabletView({ checkins, profiles, jobInfos, jobInfoError, onStoreJo
         </div>
 
         {tabletTab === "seats" ? (
-          <StoreMonitorView checkins={checkins} embedded />
+          <StoreMonitorView checkins={checkins} onCheckout={onCheckout} embedded />
         ) : tabletTab === "longTerm" ? (
           <StoreLongTermBoard
             profiles={profiles}
